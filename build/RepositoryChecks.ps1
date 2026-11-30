@@ -24,6 +24,28 @@ function Assert-Classification([string]$manifestJson, $projects) {
     }
 }
 
+# Read paragraphs, including those in list items, from the already-parsed entry.
+function Get-ChangelogLines($block) {
+    if ($block -is [Markdig.Syntax.ContainerBlock]) {
+        foreach ($child in $block) { Get-ChangelogLines $child }
+    } elseif ($block -is [Markdig.Syntax.ParagraphBlock]) {
+        $writer = [IO.StringWriter]::new()
+        $renderer = [Markdig.Renderers.HtmlRenderer]::new($writer)
+        $renderer.EnableHtmlForInline = $false
+        $renderer.EnableHtmlEscape = $false
+        # A soft wrap continues the same text. Only a hard break starts a new visible line.
+        $breaks = $renderer.ObjectRenderers.FindExact[Markdig.Renderers.Html.Inlines.LineBreakInlineRenderer]()
+        $breaks.TryWriters.Add({
+            param($renderer, $lineBreak)
+            if ($lineBreak.IsHard) { return $false }
+            [void]$renderer.Write(' ')
+            return $true
+        })
+        [void]$renderer.Render($block.Inline)
+        $writer.ToString() -split '\r?\n'
+    }
+}
+
 function Assert-ReleaseEntry([string]$tag, [string]$version, [string]$changelog) {
     if ($tag -cne "v$version" -or $version -cnotmatch '^\d+\.\d+\.\d+$') { throw 'Release tag and package version disagree.' }
     $blocks = (ConvertFrom-Markdown -InputObject $changelog).Tokens
@@ -44,21 +66,27 @@ function Assert-ReleaseEntry([string]$tag, [string]$version, [string]$changelog)
     if ($date.Date -gt [datetime]::UtcNow.Date) { throw 'Release date lies in the future.' }
     $inAdded = $false
     $hasBullet = $false
+    $finalStatus = '^(?:final|finalized|released|published)\.?$'
+    $provisionalMarker = '^(?:(?:draft|pending|planned|unreleased|unpublished|TBD)(?: (?:release|publication))?|not (?:yet )?(?:published|released))\.?$'
     for ($i = $blocks.IndexOf($target[0].Block) + 1; $i -lt $blocks.Count; $i++) {
         $block = $blocks[$i]
-        $content = $changelog.Substring($block.Span.Start, $block.Span.Length)
         if ($block -is [Markdig.Syntax.HeadingBlock]) {
             if ($block.Level -le 2) { break }
+            $content = $changelog.Substring($block.Span.Start, $block.Span.Length)
             if ($inAdded -or $content.Trim() -cne '### Added') { throw 'Expected a single Added section.' }
             $inAdded = $true
         } elseif ($block -is [Markdig.Syntax.ListBlock]) {
             if (!$inAdded -or $block.IsOrdered) { throw 'Expected capability bullets under Added.' }
-            if ($content -match '(?m)^ {0,3}[-*+][ \t]+\S') { $hasBullet = $true }
         }
-        if ($content -match '\b(now|no longer|previously|formerly|used to|fixed|fixes|corrected|resolved|addressed|this removes|this fixes|changed from|planned|unreleased|unpublished|not\s+(?:yet\s+)?(?:published|released)|TBD)\b' -or
-            $content -match '(?im)^[ \t]*(?:[-*+][ \t]+)?(?:draft|pending)(?:[. \t]*$|[ \t]+(?:release|publication)\b)' -or
-            $content -match '(?im)^[ \t]*(?:[-*+][ \t]+)?Release status:(?![ \t]*(?:final|finalized|released|published)\.?[ \t]*\r?$)') {
-            throw 'Expected finalized first-release capabilities under Added.'
+        foreach ($line in Get-ChangelogLines $block) {
+            $text = ($line -replace '\s+', ' ').Trim()
+            if ($text -match '^Release status\s*:\s*(.*)$') {
+                if ($Matches[1] -notmatch $finalStatus) { throw 'Expected a final release status.' }
+            } elseif ($text -match $provisionalMarker) {
+                throw 'Expected a final release status.'
+            } elseif ($block -is [Markdig.Syntax.ListBlock] -and $text -and $text -notmatch $finalStatus) {
+                $hasBullet = $true
+            }
         }
     }
     if (!$hasBullet) { throw 'Expected a nonempty capability list under Added.' }

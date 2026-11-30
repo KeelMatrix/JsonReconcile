@@ -14,6 +14,8 @@ The validation script restores locked library and test dependencies, checks form
 
 The reference resource fixtures use two warm-ups and seven measured calls per workload. Run them with `./build/Validate.ps1 -MeasureResources` on a reference runner. Outputs are under the ignored `artifacts/` directory.
 
+For the first release, `./build/Validate.ps1 -ReleaseTag v<version>` checks the tag against the package version and the latest dated changelog entry. Under `### Added`, include at least one capability bullet. An optional `Release status:` field accepts `Final`, `Finalized`, `Released`, or `Published`. The check reads the visible text of a paragraph or list item, so emphasis on the label or value has no effect. A standalone provisional marker such as `Draft` or `Pending` also stops validation. Review the capability descriptions against the package before tagging.
+
 ## Making Changes
 
 The shipping project and the package consumers share the version in `Directory.Build.props`. The public signatures are tracked beside the shipping project. For an intended addition, run `dotnet format analyzers src/KeelMatrix.JsonReconcile/KeelMatrix.JsonReconcile.csproj --diagnostics RS0016 --severity warn` and review the unshipped entries. Update the applicable contract, examples and tests with behavior changes.

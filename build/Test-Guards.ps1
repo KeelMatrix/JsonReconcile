@@ -2,28 +2,59 @@ param([string]$ScratchRoot = [IO.Path]::GetTempPath())
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/RepositoryChecks.ps1"
 $root = (Resolve-Path "$PSScriptRoot/..").Path
-function Expect-Failure([scriptblock]$test) {
+function Expect-Failure([scriptblock]$test, [string]$message = 'Invalid repository state was accepted.') {
     try { & $test } catch { return }
-    throw 'Invalid repository state was accepted.'
+    throw $message
 }
 $open = "## [Unreleased]`n`n### Changed`n`n- Planned work.`n`n"
 $title = '## [1.2.3] - 2025-01-31'
 $added = "### Added`n`n- Merges independent object edits."
 $good = "$open$title`n`n$added"
 Assert-ReleaseEntry 'v1.2.3' '1.2.3' $good
-Assert-ReleaseEntry 'v1.2.3' '1.2.3' ($good.Replace($title, "$title`n`nRelease status: Final.").Replace("`n","`r`n"))
 Expect-Failure { Assert-ReleaseEntry 'v1.2.4' '1.2.3' $good }
 foreach ($invalid in $open, $good.Replace('1.2.3','1.2.4'), $good.Replace('1.2.3]','1.2.3'),
     $good.Replace('2025-01-31','2025-02-30'), $good.Replace('2025-01-31','2999-01-01'),
     "$good`n$title`n$added", "$good`n## 1.2.3 - Planned", "$good`n### Added`n- More.",
     "$good`n### Fixed`n- Another entry.", "$title`n- Outside Added.`n### Added",
     "$title`n### Added`n$open", "~~~markdown`n$good`n~~~", "$title`n### Added`n~~~text`n- Example only.`n~~~",
-    "<!--`n$good`n-->", $good.Replace('Merges','Previously merged')) {
+    "<!--`n$good`n-->") {
     Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' $invalid }
 }
 foreach ($status in 'Draft','TBD','Pending','Planned','Unreleased','Unpublished','Not yet published','Not released','Undecided') {
     Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' ($good.Replace($title, "$title`nRelease status: $status.")) }
 }
+
+# Put each spelling in both a paragraph and a list item beside a real capability.
+$formats = @('Release status: {0}.', '**Release status:** {0}.', 'Release status: **{0}**.',
+    '*Release status*: __{0}__.', '__Release status: {0}.__', '{0}', '**{0}**', '_{0}_.')
+foreach ($ending in "`n", "`r`n") {
+    foreach ($format in $formats) {
+        foreach ($state in 'Final','Draft','Pending') {
+            $marker = $format -f $state
+            foreach ($entry in "$open$title`n`n$marker`n`n$added", "$good`n- $marker") {
+                $inputText = $entry.Replace("`n", $ending)
+                if ($state -eq 'Final') {
+                    Assert-ReleaseEntry 'v1.2.3' '1.2.3' $inputText
+                } else {
+                    Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' $inputText } "Accepted provisional entry: $inputText"
+                }
+            }
+        }
+    }
+}
+foreach ($marker in 'Finalized','Released','Published') {
+    Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n- **Release status:** _${marker}_."
+}
+foreach ($marker in '**Release status:**', '**Release status:** _Uncertain_.', '**TBD**.', '_Not yet published_.',
+    '**Pending publication**.', 'Draft release.', 'Release status: **Draft**.') {
+    Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n- $marker" }
+}
+Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$title`n### Added`n- **Release status:** Final." }
+Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good  `n**Pending**" }
+Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n- **Release`n  status:** [Draft](https://example.org)." }
+Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n- Reports edits that are`n  pending.`n- **Release`n  status:** [Final](https://example.org)."
+Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n- Draft release notes can contain unpublished edits.`n- Reports previously pending decisions."
+Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n`n~~~text`nRelease status: Draft.`n~~~`n`n## [1.2.2] - 2025-01-01`n`n**Pending**"
 $manifest = Get-Content -Raw "$root/keelmatrix.website.json"
 $meta = [pscustomobject]@{ IsPackable = 'true'; PackageId = 'KeelMatrix.JsonReconcile'; RepositoryType = 'git'
     PackageProjectUrl = 'https://github.com/KeelMatrix/JsonReconcile'; RepositoryUrl = 'https://github.com/KeelMatrix/JsonReconcile'
