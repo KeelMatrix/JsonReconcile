@@ -33,7 +33,7 @@ if (result.Status == JsonReconcileStatus.Merged)
 | Conflict | Show authorized editors the conflicting paths and the base, proposed and current states. With base `{"n":0}`, proposed `{"n":1}` and current `{"n":2}`, the conflict is `Value` at `/n`. |
 | Rejected | Inspect `Error.Code` and `Error.Input`. Base `1e1000001` exceeds the explicit exponent limit even when both other inputs equal zero. |
 
-A result owns its JSON snapshots. Keep the three input buffers stable until return. Read `MergedValue` only for Merged. [Runnable quick start](samples/QuickStart/Program.cs)
+A result owns its JSON snapshots. Once the call returns, the conflict entries and their order are fixed. Keep the three input buffers stable until return. Read `MergedValue` only for Merged. [Runnable quick start](samples/QuickStart/Program.cs)
 
 ## Conditional Saves
 
@@ -43,7 +43,13 @@ Load a trusted editing base, check editable fields and read the current document
 
 The package supplies .NET 10 and .NET Standard 2.0 assets. .NET 10 on Windows, Linux and macOS and .NET Framework 4.8.1 on Windows are the qualification targets. NativeAOT, trimming, single-file, browser and mobile deployments are outside this release's qualification scope. Runtime or encoder updates can change exact output accounting near a byte limit.
 
-Blunt stale-write rejection and reload work well for infrequent edits. JSON Patch and structural diff tools describe changes between documents. Choose three-way reconciliation when you have a trusted base and want to keep independent edits across two complete documents. [Merge rules, limits and error reference](docs/reconciliation.md)
+## Choosing a Merge Approach
+
+Rejecting a stale write and asking the editor to reload works well for infrequent conflicts. JSON Patch and structural diff tools describe changes between two documents. Three-way reconciliation uses a trusted base to distinguish independent edits from competing changes.
+
+A hand-written merge can be short when only a few known fields are editable. For example, if deleting a field and assigning JSON null have different meanings, the helper must track presence separately from value. If editors review conflicts later, the helper also needs to keep their snapshots valid and bound how much data it retains.
+
+An existing three-way merger may already fit your application's JSON model. For example, cscore's `MergeJson` compares the results of applying patches in both directions using Newtonsoft.Json tokens. Check your deletion-versus-null cases, the lifetime of returned conflicts, and the input and output limits you need. JsonReconcile accepts UTF-8 documents directly and returns owned System.Text.Json snapshots or a typed rejection when a limit is exceeded. [cscore merge implementation](https://github.com/cs-util-com/cscore/blob/3521a3b82ce07a676a2c7b8a858de57035eaec1a/CsCore/PlainNetClassLib/src/Plugins/CsCore/com/csutil/json/MergeJson.cs) · [Merge rules, limits and error reference](docs/reconciliation.md)
 
 ## Privacy and Security
 

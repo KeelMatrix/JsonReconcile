@@ -32,7 +32,7 @@ Walk depth-first, ordering each union by decoded ordinal UTF-16 names. Reconstru
 
 Merged exposes `MergedValue`. Conflict exposes a nonempty read-only list with path, kind and all three states. Each state has `IsPresent`, including true for a present JSON null. Rejected exposes `Error.Code` and nullable `Error.Input`. Other results have a null error. Other statuses have an empty conflict list. Reading an absent state's value or reading a merged value from another outcome throws `InvalidOperationException`.
 
-Each call operates independently. Keep all buffers stable until return. Snapshots outlive the call and later buffer reuse. The library owns temporary documents and requires no caller disposal.
+Each call operates independently. Keep all buffers stable until return. Snapshots outlive the call and later buffer reuse. The entries and their order stay fixed across all public views of the conflict list. The library owns temporary documents and requires no caller disposal.
 
 ## Limits and Failures
 

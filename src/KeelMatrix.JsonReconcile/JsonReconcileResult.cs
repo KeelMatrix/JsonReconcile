@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Collections.ObjectModel;
 using System.Text.Json;
 
 namespace KeelMatrix.JsonReconcile;
@@ -16,7 +18,7 @@ public sealed class JsonReconcileResult
     internal JsonReconcileResult(JsonConflict[] conflicts)
     {
         Status = JsonReconcileStatus.Conflict;
-        Conflicts = Array.AsReadOnly(conflicts);
+        Conflicts = new ConflictList(conflicts);
     }
 
     internal JsonReconcileResult(JsonReconcileError error)
@@ -31,11 +33,19 @@ public sealed class JsonReconcileResult
     /// <summary>Owned candidate document. Throws <see cref="InvalidOperationException"/> unless merged.</summary>
     public JsonElement MergedValue => Status == JsonReconcileStatus.Merged ? value : throw new InvalidOperationException();
 
-    /// <summary>All conflicts in traversal order. Empty for other outcomes.</summary>
-    public IReadOnlyList<JsonConflict> Conflicts { get; } = Array.AsReadOnly(Array.Empty<JsonConflict>());
+    /// <summary>Immutable list of conflicts in traversal order. Empty for other outcomes.</summary>
+    public IReadOnlyList<JsonConflict> Conflicts { get; } = ConflictList.EmptyList;
 
     /// <summary>Rejection reason, available only for a rejected outcome.</summary>
     public JsonReconcileError? Error { get; }
+
+    private sealed class ConflictList(JsonConflict[] entries) : ReadOnlyCollection<JsonConflict>(entries), ICollection
+    {
+        internal static readonly ConflictList EmptyList = new(Array.Empty<JsonConflict>());
+
+        // ReadOnlyCollection forwards this property to its backing collection.
+        object ICollection.SyncRoot => this;
+    }
 }
 
 /// <summary>Content-free error identifying a rejected input or a whole-result limit.</summary>

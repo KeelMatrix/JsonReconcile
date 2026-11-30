@@ -8,6 +8,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="KeelMatrix.JsonReconcile" Version="[0.1.0]" />
+    <PackageReference Include="KeelMatrix.JsonReconcile" Version="[$(Version)]" />
   </ItemGroup>
 </Project>

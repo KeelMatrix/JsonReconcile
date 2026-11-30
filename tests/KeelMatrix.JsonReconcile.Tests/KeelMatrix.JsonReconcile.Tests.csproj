@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(TestPackage)' == 'true' And $([MSBuild]::IsOSPlatform('Windows'))">net10.0;net481</TargetFrameworks>
+    <EnableDefaultCompileItems Condition="'$(TargetFramework)' == 'net481'">false</EnableDefaultCompileItems>
     <IsTestProject>true</IsTestProject>
     <RunSettingsFilePath>$(MSBuildThisFileDirectory)tests.runsettings</RunSettingsFilePath>
   </PropertyGroup>
@@ -9,6 +11,7 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
     <ProjectReference Include="../../src/KeelMatrix.JsonReconcile/KeelMatrix.JsonReconcile.csproj" Condition="'$(TestPackage)' != 'true'" />
-    <PackageReference Include="KeelMatrix.JsonReconcile" Version="[0.1.0]" Condition="'$(TestPackage)' == 'true'" />
+    <PackageReference Include="KeelMatrix.JsonReconcile" Version="[$(Version)]" Condition="'$(TestPackage)' == 'true'" />
+    <Compile Include="ConflictCollectionTests.cs" Condition="'$(TargetFramework)' == 'net481'" />
   </ItemGroup>
 </Project>

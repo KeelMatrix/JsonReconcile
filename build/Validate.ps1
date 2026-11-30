@@ -21,9 +21,9 @@ try {
         $evaluated = dotnet msbuild $file '-getProperty:IsPackable,PackageId,Version,RepositoryUrl,PackageProjectUrl,RepositoryType,PackageTags'
         ($evaluated | Out-String | ConvertFrom-Json).Properties
     })
-    $manifest = Get-Content -Raw keelmatrix.website.json | ConvertFrom-Json -AsHashtable
+    $manifest = Get-Content -Raw keelmatrix.website.json
     Assert-Classification $manifest $properties
-    Assert-IdeIgnores $root
+    Assert-RepositoryIgnores $root
     $version = ($properties | Where-Object IsPackable -eq 'true').Version
     if ($ReleaseTag) {
         if ($DevelopmentPackage) { throw 'Release validation requires the complete package.' }

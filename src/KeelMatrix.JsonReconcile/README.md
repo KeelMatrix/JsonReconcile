@@ -23,7 +23,7 @@ if (result.Status == JsonReconcileStatus.Merged)
 // {"enabled":true,"title":"B"}
 ```
 
-Arrays and strings compete as whole values. Conflicts distinguish absent members from JSON null. Input, depth, node, numeric, conflict and aggregate output limits apply before results are exposed. For Rejected, inspect `Error.Code` and `Error.Input`. Keep input buffers stable for the call. Returned snapshots require no disposal.
+Arrays and strings compete as whole values. Conflicts distinguish absent members from JSON null. The conflict list keeps its entries and their order after return. Input, depth, node, numeric, conflict and aggregate output limits apply before results are exposed. For Rejected, inspect `Error.Code` and `Error.Input`. Keep input buffers stable for the call. Returned snapshots require no disposal. [Choosing a merge approach](https://github.com/KeelMatrix/JsonReconcile#choosing-a-merge-approach)
 
 Before saving a clean merge, check the application's domain rules and permissions and use the concurrency token read with the current document. [Rules and limits](https://github.com/KeelMatrix/JsonReconcile/blob/main/docs/reconciliation.md) · [Conditional-save sample](https://github.com/KeelMatrix/JsonReconcile/tree/main/samples/ConditionalSave)
 
