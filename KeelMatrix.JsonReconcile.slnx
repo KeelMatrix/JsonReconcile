@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/KeelMatrix.JsonReconcile/KeelMatrix.JsonReconcile.csproj" />
+  <Project Path="tests/KeelMatrix.JsonReconcile.Tests/KeelMatrix.JsonReconcile.Tests.csproj" />
+</Solution>
