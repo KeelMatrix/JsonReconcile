@@ -12,6 +12,8 @@ dotnet test -c Release
 
 The validation script restores locked library and test dependencies, checks formatting, builds, tests, packs, inspects archives and runs isolated package consumers. On Windows it also tests the .NET Standard 2.0 asset on .NET Framework 4.8.1. Install the Framework 4.8.1 runtime on Windows.
 
+Pull requests targeting `main` and pushes to `main` run this validation on Windows, Ubuntu and macOS. Each job checks the complete package, including its embedded icon. Ubuntu also runs the resource fixtures. You can start the same matrix manually in GitHub Actions.
+
 The reference resource fixtures use two warm-ups and seven measured calls per workload. Run them with `./build/Validate.ps1 -MeasureResources` on a reference runner. Outputs are under the ignored `artifacts/` directory.
 
 For the first release, `./build/Validate.ps1 -ReleaseTag v<version>` checks the tag against the package version and the latest dated changelog entry. Under `### Added`, include at least one capability bullet. An optional `Release status:` field accepts `Final`, `Finalized`, `Released`, or `Published`. The check reads the visible text of a paragraph or list item, so emphasis on the label or value has no effect. A standalone provisional marker such as `Draft` or `Pending` also stops validation. Review the capability descriptions against the package before tagging.
