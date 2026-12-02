@@ -16,9 +16,9 @@ Pull requests targeting `main` and pushes to `main` run this validation on Windo
 
 The reference resource fixtures use two warm-ups and seven measured calls per workload. Run them with `./build/Validate.ps1 -MeasureResources` on a reference runner. Outputs are under the ignored `artifacts/` directory.
 
-For the first release, `./build/Validate.ps1 -ReleaseTag v<version>` checks the tag against the package version and the latest dated changelog entry. Under `### Added`, include at least one capability bullet. An optional `Release status:` field accepts `Final`, `Finalized`, `Released`, or `Published`. The check reads the visible text of a paragraph or list item, so emphasis on the label or value has no effect. A standalone provisional marker such as `Draft` or `Pending` also stops validation. Review the capability descriptions against the package before tagging.
+For the first release, `./build/Validate.ps1 -ReleaseTag v<version>` checks the tag against the package version and the latest dated changelog entry. Under `### Added`, include at least one capability bullet. An optional `Release status:` field accepts `Final`, `Finalized`, `Released`, or `Published`. The validator checks each visible line for a status field or a standalone provisional marker such as `Draft` or `Pending`. Emphasis on the label or value has no effect.
 
-Describe what callers receive in the first release. For example, write “Preserves independent object edits.” The validator rejects obvious repair history such as “Fixed a bug that lost edits” or “The reconciler previously dropped edits” in the dated entry. Ordinary descriptions such as “Uses fixed limits” are valid. Review the wording even after the automated check passes.
+Describe what callers receive in the first release. For example, write “Preserves independent object edits.” The validator checks each paragraph, including paragraphs in list items, for obvious repair history such as “The JSON reconciler previously lost edits.” A Markdown line break can occur anywhere in that sentence. Capabilities can describe the pointer used to locate a conflict or an input value that changed from null to missing. Before tagging, read the complete entry and check each claim against the package.
 
 ## Making Changes
 

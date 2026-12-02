@@ -67,6 +67,13 @@ $history = @(
     'Edits are no longer lost during reconciliation.',
     'Previously, the library dropped independent edits.',
     'The reconciler previously dropped independent edits.',
+    'The JSON reconciler previously lost independent JSON edits.',
+    'The comparison previously dropped independent edits.',
+    'The JSON reconciler previously lost edits in an unpublished build.',
+    'Previously, the JSON reconciler lost independent JSON edits.',
+    'The reconciler (previously, the reconciler dropped independent edits) preserves independent edits.',
+    'Preserves edits (the JSON reconciler formerly lost them).',
+    'Preserves edits (previously, independent edits were lost).',
     'Formerly discarded values are now preserved.',
     'The library formerly returned the wrong pointer.',
     'The engine previously emitted text but now returns structured conflicts.',
@@ -95,6 +102,9 @@ $capabilities = @(
     'Previously saved documents can supply the common base.',
     'Reads formerly active records.',
     'Reports the pointer used to locate each conflict.',
+    'The pointer used to locate each conflict is included in the result.',
+    'The pointer used to locate each conflict is relative to the document root.',
+    'The pointer (used to locate each conflict) is included in the result.',
     'Reports the version used to interpret the input.',
     'Uses fixed limits and fixed-size buffers.',
     'Fixed limits apply to every input.',
@@ -105,9 +115,40 @@ $capabilities = @(
     'Returns the value addressed by a JSON pointer.',
     'Removing a property is an edit. This removes the key from the resulting object.',
     'The configured budget is immutable. This fixes the upper bound at construction.',
-    'Checks whether a value changed from null to missing.'
+    'Checks whether a value changed from null to missing.',
+    'The value changed from null to missing is reported as a deletion.',
+    'Reports the value (changed from null to missing) as a deletion.'
+)
+# Each break continues the same paragraph. A status marker occupies a visible line.
+$splitHistory = @(
+    'The reconciler no|longer drops edits.',
+    'Reconciliation used|to overwrite sibling edits.',
+    'The default changed|from merging arrays to replacing them.',
+    'This|removes a regression in conflict detection.',
+    'This|fixes the previous workaround for stale edits.'
 )
 foreach ($ending in "`n", "`r`n") {
+    $dated = $good.Replace("`n", $ending)
+    foreach ($prefix in '', '- ') {
+        $indent = ' ' * $prefix.Length
+        foreach ($join in ' ', "$ending$indent", "  $ending$indent", "\$ending$indent") {
+            foreach ($sentence in $splitHistory) {
+                $entry = "$dated$ending$ending$prefix" + $sentence.Replace('|', $join)
+                Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' $entry } "Accepted repair history: $entry"
+            }
+        }
+        foreach ($hardBreak in "  $ending$indent", "\$ending$indent") {
+            foreach ($status in '**Pending**', 'Release status: Draft.') {
+                $entry = "$dated$ending$ending${prefix}Reports edits.$hardBreak$status${hardBreak}Returns a pointer."
+                Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' $entry } "Accepted provisional status: $entry"
+            }
+            $entry = "$dated$ending$ending${prefix}Reports edits.${hardBreak}Release status: Final.${hardBreak}Returns a pointer."
+            Assert-ReleaseEntry 'v1.2.3' '1.2.3' $entry
+        }
+    }
+    # Unrelated paragraphs and sibling list items have independent subjects.
+    Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$dated$ending${ending}The default changed$ending${ending}from null to missing."
+    Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$dated$ending- The default changed$ending- from null to missing."
     foreach ($sentence in $history) {
         foreach ($entry in "$good`n- $sentence", "$title`n`n$sentence`n`n$added") {
             $inputText = $entry.Replace("`n", $ending)

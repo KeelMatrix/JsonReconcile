@@ -25,9 +25,9 @@ function Assert-Classification([string]$manifestJson, $projects) {
 }
 
 # Read paragraphs, including those in list items, from the already-parsed entry.
-function Get-ChangelogLines($block) {
+function Get-ChangelogParagraphs($block) {
     if ($block -is [Markdig.Syntax.ContainerBlock]) {
-        foreach ($child in $block) { Get-ChangelogLines $child }
+        foreach ($child in $block) { Get-ChangelogParagraphs $child }
     } elseif ($block -is [Markdig.Syntax.ParagraphBlock]) {
         $writer = [IO.StringWriter]::new()
         $renderer = [Markdig.Renderers.HtmlRenderer]::new($writer)
@@ -42,7 +42,7 @@ function Get-ChangelogLines($block) {
             return $true
         })
         [void]$renderer.Render($block.Inline)
-        $writer.ToString() -split '\r?\n'
+        $writer.ToString()
     }
 }
 
@@ -52,7 +52,12 @@ function Test-ReleaseRepairHistory([string]$text) {
     $temporal = '(?:now|no longer(?! than\b)|previously|formerly)'
     $repair = '(?:fixed|fixes|corrected|resolved|addressed)'
     $transition = "(?:$temporal|used to|changed from)"
-    $subject = '(?:^|,\s*|\b(?:and|but|whereas) )(?:we|it|JsonReconcile|(?:the|this|its|our) [\w-]+|reconciliation|defaults?|results?)'
+    # A product or its behavior can change between builds. A pointer "used to
+    # locate" a conflict or an input that "changed from" null describes caller data.
+    $productNoun = '(?:reconciler|reconciliation|library|engine|package|implementation|tool|defaults?|results?)'
+    $clauseStart = '(?:^|[(,]\s*|\b(?:and|but|whereas) )'
+    $determiner = '(?:the|this|its|our)'
+    $subject = "(?:we|it|(?:KeelMatrix\.)?JsonReconcile|(?:$determiner (?:[\w-]+ )*)?$productNoun)"
     $fault = '(?:bugs?|defects?|issues?|regressions?|errors?|crash(?:es)?|failures?|workarounds?|limitations?|incorrect|wrong|lost|loss|off-by-one)'
 
     foreach ($clause in $text -split '(?:[.!?;:]\s+|\s*[—–]\s*)') {
@@ -68,7 +73,9 @@ function Test-ReleaseRepairHistory([string]$text) {
             $clause -match "\b$fault\b.*\b(?:was|were|been) $repair\b") { return $true }
 
         # Adverbs and verbs on a product predicate, including passive descriptions.
-        if ($clause -match "$subject (?:$transition|$repair)\b" -or
+        if ($clause -match "$clauseStart$subject (?:\(\s*)?(?:$transition|$repair)\b" -or
+            $clause -match '\(\s*(?:previously|formerly|now),' -or
+            $clause -match "$clauseStart$determiner [\w-]+ (?:$temporal|$repair)\b" -or
             $clause -match "\b(?:is|are|was|were|can|will|has|have|had) $temporal\b" -or
             $clause -match "\b(?:$temporal|used to) (?:silently|incorrectly|erroneously|fail(?:s|ed)? to|crash(?:es|ed)?|disappear(?:s|ed)?)\b" -or
             $clause -match "\b(?:but|and) $temporal\b" -or
@@ -115,16 +122,19 @@ function Assert-ReleaseEntry([string]$tag, [string]$version, [string]$changelog)
         } elseif ($block -is [Markdig.Syntax.ListBlock]) {
             if (!$inAdded -or $block.IsOrdered) { throw 'Expected capability bullets under Added.' }
         }
-        foreach ($line in Get-ChangelogLines $block) {
-            $text = ($line -replace '\s+', ' ').Trim()
-            if ($text -match '^Release status\s*:\s*(.*)$') {
-                if ($Matches[1] -notmatch $finalStatus) { throw 'Expected a final release status.' }
-            } elseif ($text -match $provisionalMarker) {
-                throw 'Expected a final release status.'
-            } elseif (Test-ReleaseRepairHistory $text) {
+        foreach ($paragraph in Get-ChangelogParagraphs $block) {
+            if (Test-ReleaseRepairHistory (($paragraph -replace '\s+', ' ').Trim())) {
                 throw 'Describe the released capability without unpublished repair history.'
-            } elseif ($block -is [Markdig.Syntax.ListBlock] -and $text -and $text -notmatch $finalStatus) {
-                $hasBullet = $true
+            }
+            foreach ($line in $paragraph -split '\r?\n') {
+                $text = ($line -replace '\s+', ' ').Trim()
+                if ($text -match '^Release status\s*:\s*(.*)$') {
+                    if ($Matches[1] -notmatch $finalStatus) { throw 'Expected a final release status.' }
+                } elseif ($text -match $provisionalMarker) {
+                    throw 'Expected a final release status.'
+                } elseif ($block -is [Markdig.Syntax.ListBlock] -and $text -and $text -notmatch $finalStatus) {
+                    $hasBullet = $true
+                }
             }
         }
     }
