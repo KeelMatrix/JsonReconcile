@@ -46,6 +46,43 @@ function Get-ChangelogLines($block) {
     }
 }
 
+# Look for a change to the product, keeping ordinary descriptions such as
+# "previously saved documents" and "a pointer used to locate a value" valid.
+function Test-ReleaseRepairHistory([string]$text) {
+    $temporal = '(?:now|no longer(?! than\b)|previously|formerly)'
+    $repair = '(?:fixed|fixes|corrected|resolved|addressed)'
+    $transition = "(?:$temporal|used to|changed from)"
+    $subject = '(?:^|,\s*|\b(?:and|but|whereas) )(?:we|it|JsonReconcile|(?:the|this|its|our) [\w-]+|reconciliation|defaults?|results?)'
+    $fault = '(?:bugs?|defects?|issues?|regressions?|errors?|crash(?:es)?|failures?|workarounds?|limitations?|incorrect|wrong|lost|loss|off-by-one)'
+
+    foreach ($clause in $text -split '(?:[.!?;:]\s+|\s*[—–]\s*)') {
+        if ($clause -notmatch "\b(?:$transition|$repair|this removes)\b") { continue }
+
+        # An explicit comparison to an unpublished implementation can occur anywhere in the clause.
+        if ($clause -match '\b(?:unpublished|pre-release|earlier|previous|prior|old) (?:build|implementation|release|version)s?\b' -or
+            $clause -match '\bthis (?:removes|fixes) (?:the |an? )?(?:old|previous|prior|earlier)\b' -or
+            $clause -match "\bthis (?:removes|fixes)\b.*\b$fault\b") { return $true }
+
+        # A repair verb with a fault as its object or subject, including passive voice.
+        if ($clause -match "\b$repair (?:(?:an?|the|this|previous|prior|earlier|known|potential) )*$fault\b" -or
+            $clause -match "\b$fault\b.*\b(?:was|were|been) $repair\b") { return $true }
+
+        # Adverbs and verbs on a product predicate, including passive descriptions.
+        if ($clause -match "$subject (?:$transition|$repair)\b" -or
+            $clause -match "\b(?:is|are|was|were|can|will|has|have|had) $temporal\b" -or
+            $clause -match "\b(?:$temporal|used to) (?:silently|incorrectly|erroneously|fail(?:s|ed)? to|crash(?:es|ed)?|disappear(?:s|ed)?)\b" -or
+            $clause -match "\b(?:but|and) $temporal\b" -or
+            $clause -match "\b$transition\b.*\b(?:instead of|rather than|whereas)\b") { return $true }
+
+        # At the start of a clause a participle can also modify its subject
+        # ("Resolved conflicts can ...", "Previously saved documents are ...").
+        if ($clause -match '^fixed (?:size|width|length|precision|limits?|budgets?)\b' -or
+            $clause -match '^(?:previously|formerly|fixed|corrected|resolved|addressed) (?:[\w-]+ )+(?:can|may|must|is|are|has|have)\b') { continue }
+        if ($clause -match "^(?:$transition|$repair)(?:\s|,|$)") { return $true }
+    }
+    return $false
+}
+
 function Assert-ReleaseEntry([string]$tag, [string]$version, [string]$changelog) {
     if ($tag -cne "v$version" -or $version -cnotmatch '^\d+\.\d+\.\d+$') { throw 'Release tag and package version disagree.' }
     $blocks = (ConvertFrom-Markdown -InputObject $changelog).Tokens
@@ -84,6 +121,8 @@ function Assert-ReleaseEntry([string]$tag, [string]$version, [string]$changelog)
                 if ($Matches[1] -notmatch $finalStatus) { throw 'Expected a final release status.' }
             } elseif ($text -match $provisionalMarker) {
                 throw 'Expected a final release status.'
+            } elseif (Test-ReleaseRepairHistory $text) {
+                throw 'Describe the released capability without unpublished repair history.'
             } elseif ($block -is [Markdig.Syntax.ListBlock] -and $text -and $text -notmatch $finalStatus) {
                 $hasBullet = $true
             }

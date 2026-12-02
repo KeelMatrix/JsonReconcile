@@ -18,7 +18,9 @@ foreach ($invalid in $open, $good.Replace('1.2.3','1.2.4'), $good.Replace('1.2.3
     "$good`n### Fixed`n- Another entry.", "$title`n- Outside Added.`n### Added",
     "$title`n### Added`n$open", "~~~markdown`n$good`n~~~", "$title`n### Added`n~~~text`n- Example only.`n~~~",
     "<!--`n$good`n-->") {
-    Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' $invalid }
+    foreach ($ending in "`n", "`r`n") {
+        Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' ($invalid.Replace("`n", $ending)) }
+    }
 }
 foreach ($status in 'Draft','TBD','Pending','Planned','Unreleased','Unpublished','Not yet published','Not released','Undecided') {
     Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' ($good.Replace($title, "$title`nRelease status: $status.")) }
@@ -55,6 +57,69 @@ Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n- **Release`n  sta
 Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n- Reports edits that are`n  pending.`n- **Release`n  status:** [Final](https://example.org)."
 Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n- Draft release notes can contain unpublished edits.`n- Reports previously pending decisions."
 Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n`n~~~text`nRelease status: Draft.`n~~~`n`n## [1.2.2] - 2025-01-01`n`n**Pending**"
+
+# Check visible prose in the dated entry, including text outside its capability list.
+$history = @(
+    'Now preserves independent edits.',
+    'The reconciler now preserves independent edits.',
+    'Independent edits now survive instead of overwriting each other.',
+    'No longer drops edits to sibling properties.',
+    'Edits are no longer lost during reconciliation.',
+    'Previously, the library dropped independent edits.',
+    'The reconciler previously dropped independent edits.',
+    'Formerly discarded values are now preserved.',
+    'The library formerly returned the wrong pointer.',
+    'The engine previously emitted text but now returns structured conflicts.',
+    'Used to discard edits to sibling properties.',
+    'Independent edits used to disappear.',
+    'Reconciliation used to overwrite sibling edits.',
+    'Fixed a bug in an unpublished build that lost independent JSON edits.',
+    'Fixes lost edits in nested objects.',
+    'Corrected numeric comparisons for large values.',
+    'Resolved an issue with missing properties.',
+    'Addressed incorrect comparisons for decimals.',
+    'This removes a regression in conflict detection.',
+    'This fixes an off-by-one error in the input limit.',
+    'Changed from silently dropping edits to reporting conflicts.',
+    'The default changed from merging arrays to replacing them.',
+    'This removes the previous workaround for stale edits.',
+    'A bug in conflict reporting was fixed.',
+    'Reports a conflict. **Previously**, independent edits were discarded.',
+    "The reconciler **no`n  longer** drops edits."
+)
+$capabilities = @(
+    'Accepts a JSON property named `now`.',
+    'Accepts pointers no longer than the configured limit.',
+    'Identifies properties that no longer exist in the current document.',
+    'Compares a previously saved base with current edits.',
+    'Previously saved documents can supply the common base.',
+    'Reads formerly active records.',
+    'Reports the pointer used to locate each conflict.',
+    'Reports the version used to interpret the input.',
+    'Uses fixed limits and fixed-size buffers.',
+    'Fixed limits apply to every input.',
+    'Accepts proposed fixes for conflicting edits.',
+    'Validates corrected values before saving.',
+    'Reports whether a conflict was resolved by the caller.',
+    'Resolved conflicts can be inspected by the caller.',
+    'Returns the value addressed by a JSON pointer.',
+    'Removing a property is an edit. This removes the key from the resulting object.',
+    'The configured budget is immutable. This fixes the upper bound at construction.',
+    'Checks whether a value changed from null to missing.'
+)
+foreach ($ending in "`n", "`r`n") {
+    foreach ($sentence in $history) {
+        foreach ($entry in "$good`n- $sentence", "$title`n`n$sentence`n`n$added") {
+            $inputText = $entry.Replace("`n", $ending)
+            Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' $inputText } "Accepted repair history: $sentence"
+        }
+    }
+    $legitimate = $good + "`n- " + ($capabilities -join "`n- ")
+    $outsideHistory = 'Fixed a bug in an unpublished build.'
+    $outside = $legitimate.Replace('Planned work.', $outsideHistory) + "`n`n## [1.2.2] - 2025-01-01`n`n### Fixed`n`n- $outsideHistory"
+    Assert-ReleaseEntry 'v1.2.3' '1.2.3' ($outside.Replace("`n", $ending))
+}
+
 $manifest = Get-Content -Raw "$root/keelmatrix.website.json"
 $meta = [pscustomobject]@{ IsPackable = 'true'; PackageId = 'KeelMatrix.JsonReconcile'; RepositoryType = 'git'
     PackageProjectUrl = 'https://github.com/KeelMatrix/JsonReconcile'; RepositoryUrl = 'https://github.com/KeelMatrix/JsonReconcile'

@@ -18,6 +18,8 @@ The reference resource fixtures use two warm-ups and seven measured calls per wo
 
 For the first release, `./build/Validate.ps1 -ReleaseTag v<version>` checks the tag against the package version and the latest dated changelog entry. Under `### Added`, include at least one capability bullet. An optional `Release status:` field accepts `Final`, `Finalized`, `Released`, or `Published`. The check reads the visible text of a paragraph or list item, so emphasis on the label or value has no effect. A standalone provisional marker such as `Draft` or `Pending` also stops validation. Review the capability descriptions against the package before tagging.
 
+Describe what callers receive in the first release. For example, write “Preserves independent object edits.” The validator rejects obvious repair history such as “Fixed a bug that lost edits” or “The reconciler previously dropped edits” in the dated entry. Ordinary descriptions such as “Uses fixed limits” are valid. Review the wording even after the automated check passes.
+
 ## Making Changes
 
 The shipping project and the package consumers share the version in `Directory.Build.props`. The public signatures are tracked beside the shipping project. For an intended addition, run `dotnet format analyzers src/KeelMatrix.JsonReconcile/KeelMatrix.JsonReconcile.csproj --diagnostics RS0016 --severity warn` and review the unshipped entries. Update the applicable contract, examples and tests with behavior changes.
