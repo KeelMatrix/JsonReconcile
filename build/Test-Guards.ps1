@@ -52,6 +52,7 @@ foreach ($marker in '**Release status:**', '**Release status:** _Uncertain_.', '
     Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n- $marker" }
 }
 Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$title`n### Added`n- **Release status:** Final." }
+Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$title`n### Added`n- <h4>Capabilities</h4>" }
 Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good  `n**Pending**" }
 Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n- **Release`n  status:** [Draft](https://example.org)." }
 Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n- Reports edits that are`n  pending.`n- **Release`n  status:** [Final](https://example.org)."
@@ -131,13 +132,13 @@ foreach ($ending in "`n", "`r`n") {
     $dated = $good.Replace("`n", $ending)
     foreach ($prefix in '', '- ') {
         $indent = ' ' * $prefix.Length
-        foreach ($join in ' ', "$ending$indent", "  $ending$indent", "\$ending$indent") {
+        foreach ($join in ' ', "$ending$indent", "  $ending$indent", "\$ending$indent", '<br/>') {
             foreach ($sentence in $splitHistory) {
                 $entry = "$dated$ending$ending$prefix" + $sentence.Replace('|', $join)
                 Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' $entry } "Accepted repair history: $entry"
             }
         }
-        foreach ($hardBreak in "  $ending$indent", "\$ending$indent") {
+        foreach ($hardBreak in "  $ending$indent", "\$ending$indent", '<br>', '<BR />') {
             foreach ($status in '**Pending**', 'Release status: Draft.') {
                 $entry = "$dated$ending$ending${prefix}Reports edits.$hardBreak$status${hardBreak}Returns a pointer."
                 Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' $entry } "Accepted provisional status: $entry"
@@ -160,6 +161,13 @@ foreach ($ending in "`n", "`r`n") {
     $outside = $legitimate.Replace('Planned work.', $outsideHistory) + "`n`n## [1.2.2] - 2025-01-01`n`n### Fixed`n`n- $outsideHistory"
     Assert-ReleaseEntry 'v1.2.3' '1.2.3' ($outside.Replace("`n", $ending))
 }
+
+foreach ($paragraph in '<p>The reconciler no<br/>longer drops edits.</p>',
+    '<p>Merges edits.</p><p>Release status: Draft.</p>') {
+    Expect-Failure { Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n`n$paragraph" }
+}
+Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n`n<p>The default changed</p><p>from null to missing.</p>"
+Assert-ReleaseEntry 'v1.2.3' '1.2.3' "$good`n- The pointer used<br/>to locate each conflict is included in the result.`n- The value changed<br/>from null to missing is reported as a deletion."
 
 $manifest = Get-Content -Raw "$root/keelmatrix.website.json"
 $meta = [pscustomobject]@{ IsPackable = 'true'; PackageId = 'KeelMatrix.JsonReconcile'; RepositoryType = 'git'

@@ -6,15 +6,14 @@ function Assert-ReleaseReadme([string]$markdown, [string]$source, [switch]$Requi
     }
 
     $foundInstall = $false
-    foreach ($block in [Markdig.Syntax.MarkdownObjectExtensions]::Descendants[Markdig.Syntax.LeafBlock]($document.Tokens)) {
-        if ($null -eq $block.Inline) { continue }
-        $text = ((Get-MarkdownInlineText $block.Inline) -replace '\s+', ' ').Trim()
+    foreach ($block in Get-ReleaseTextBlocks $document.Html) {
+        $text = ($block.Text -replace '\s+', ' ').Trim()
         if ($text.Contains('The NuGet package is not available at this time.', [StringComparison]::OrdinalIgnoreCase)) {
             throw "Unreleased marker in $source."
         }
-        if ($block -is [Markdig.Syntax.HeadingBlock]) {
+        if ($block.HeadingLevel) {
             if ($text -eq 'Installation (Coming Soon)') { throw "Unreleased marker in $source." }
-            if ($block.Level -eq 2 -and $text -eq 'Install') { $foundInstall = $true }
+            if ($block.HeadingLevel -eq 2 -and $text -eq 'Install') { $foundInstall = $true }
         }
     }
     if ($RequireInstallHeading -and !$foundInstall) {
@@ -53,29 +52,53 @@ function Assert-Classification([string]$manifestJson, $projects) {
     }
 }
 
-function Get-MarkdownInlineText($inline) {
-    $writer = [IO.StringWriter]::new()
-    $renderer = [Markdig.Renderers.HtmlRenderer]::new($writer)
-    $renderer.EnableHtmlForInline = $false
-    $renderer.EnableHtmlEscape = $false
-    # A soft wrap continues the same text. Only a hard break starts a new visible line.
-    $breaks = $renderer.ObjectRenderers.FindExact[Markdig.Renderers.Html.Inlines.LineBreakInlineRenderer]()
-    $breaks.TryWriters.Add({
-        param($renderer, $lineBreak)
-        if ($lineBreak.IsHard) { return $false }
-        [void]$renderer.Write(' ')
-        return $true
-    })
-    [void]$renderer.Render($inline)
-    $writer.ToString()
-}
-
-# Read paragraphs, including those in list items, from the already-parsed entry.
-function Get-ChangelogParagraphs($block) {
-    if ($block -is [Markdig.Syntax.ContainerBlock]) {
-        foreach ($child in $block) { Get-ChangelogParagraphs $child }
-    } elseif ($block -is [Markdig.Syntax.ParagraphBlock]) {
-        Get-MarkdownInlineText $block.Inline
+# Read the same rendered markup for native Markdown and embedded HTML. Keep
+# explicit breaks inside a paragraph, independent of newlines in the HTML source.
+function Get-ReleaseTextBlocks([string]$html) {
+    $text = [Text.StringBuilder]::new()
+    $level = 0
+    $skip = ''
+    $position = 0
+    while ($position -lt $html.Length) {
+        $start = $html.IndexOf('<', $position)
+        if ($start -lt 0) { $start = $html.Length }
+        if (!$skip -and $start -gt $position) {
+            $words = [Net.WebUtility]::HtmlDecode($html.Substring($position, $start - $position))
+            [void]$text.Append(($words -replace '\s+', ' '))
+        }
+        if ($start -eq $html.Length) { break }
+        $slice = [Markdig.Helpers.StringSlice]::new($html, $start, $html.Length - 1)
+        $tag = ''
+        if (![Markdig.Helpers.HtmlHelper]::TryParseHtmlTag([ref]$slice, [ref]$tag)) {
+            if (!$skip) { [void]$text.Append('<') }
+            $position = $start + 1
+            continue
+        }
+        $position = $slice.Start
+        if ($tag -notmatch '^<(/?)([a-zA-Z][\w-]*)\b') { continue }
+        $closing = $Matches[1] -eq '/'
+        $name = $Matches[2]
+        if ($skip) {
+            if ($closing -and $name -eq $skip) { $skip = '' }
+            continue
+        }
+        if ($name -eq 'br') {
+            [void]$text.Append("`n")
+            continue
+        }
+        if ($name -notmatch '^(?:h[1-6]|p|div|li|ul|ol|blockquote|hr|pre|script|style|section|article|details|summary|tr|td|th|dl|dt|dd)$') { continue }
+        if ($text.Length) {
+            [pscustomobject]@{ HeadingLevel = $level; Text = $text.ToString() }
+            [void]$text.Clear()
+        }
+        $level = 0
+        if (!$closing) {
+            if ($name -match '^h([1-6])$') { $level = [int]$Matches[1] }
+            if ($name -in 'pre','script','style') { $skip = $name }
+        }
+    }
+    if ($text.Length) {
+        [pscustomobject]@{ HeadingLevel = $level; Text = $text.ToString() }
     }
 }
 
@@ -155,17 +178,20 @@ function Assert-ReleaseEntry([string]$tag, [string]$version, [string]$changelog)
         } elseif ($block -is [Markdig.Syntax.ListBlock]) {
             if (!$inAdded -or $block.IsOrdered) { throw 'Expected capability bullets under Added.' }
         }
-        foreach ($paragraph in Get-ChangelogParagraphs $block) {
-            if (Test-ReleaseRepairHistory (($paragraph -replace '\s+', ' ').Trim())) {
+        $writer = [IO.StringWriter]::new()
+        $renderer = [Markdig.Renderers.HtmlRenderer]::new($writer)
+        [void]$renderer.Render($block)
+        foreach ($paragraph in Get-ReleaseTextBlocks $writer.ToString()) {
+            if (Test-ReleaseRepairHistory (($paragraph.Text -replace '\s+', ' ').Trim())) {
                 throw 'Describe the released capability without unpublished repair history.'
             }
-            foreach ($line in $paragraph -split '\r?\n') {
+            foreach ($line in $paragraph.Text -split '\r?\n') {
                 $text = ($line -replace '\s+', ' ').Trim()
                 if ($text -match '^Release status\s*:\s*(.*)$') {
                     if ($Matches[1] -notmatch $finalStatus) { throw 'Expected a final release status.' }
                 } elseif ($text -match $provisionalMarker) {
                     throw 'Expected a final release status.'
-                } elseif ($block -is [Markdig.Syntax.ListBlock] -and $text -and $text -notmatch $finalStatus) {
+                } elseif ($block -is [Markdig.Syntax.ListBlock] -and !$paragraph.HeadingLevel -and $text -and $text -notmatch $finalStatus) {
                     $hasBullet = $true
                 }
             }

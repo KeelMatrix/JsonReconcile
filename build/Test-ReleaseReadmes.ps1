@@ -33,11 +33,14 @@ $badge = '![Status: Unreleased](https://img.shields.io/badge/Status-Unreleased-y
 $stale = @(
     "$badge`n`n$final"
     foreach ($words in 'not available', '**not available**', '[not *available*](https://example.org)',
-        "not`n> available", "not  `n> available", "not\`n> available") {
+        "not`n> available", "not  `n> available", "not\`n> available", 'not<br>available',
+        'not<br/>available', 'not<BR />available', "not<br />`n> available") {
         $notice.Replace('not available', $words) + "`n`n$final"
     }
+    $notice.Replace('This project', '<p>This project').Replace('public release.', 'public release.</p>') + "`n`n$final"
     foreach ($heading in '## Installation (Coming Soon)', '## Installation (**Coming Soon**)',
-        '## [Installation (Coming Soon)](https://example.org)') {
+        '## [Installation (Coming Soon)](https://example.org)', '## Installation (Coming<br/>Soon)',
+        '<h2>Installation (Coming Soon)</h2>', '<h2>Installation (<em>Coming</em><br>Soon)</h2>') {
         $final.Replace('## Install', $heading)
         "$final`n`n$heading"
         "$heading`n`n$final"
@@ -79,3 +82,14 @@ foreach ($text in $stale) {
 }
 Test-ReadmePair ($final.Replace('## Install', '## Setup')) $final 'Expected an Install heading in root README.'
 Test-ReadmePair ($final.Replace('## Install', '## [**Install**](https://example.org)')) $final
+$examples = @'
+<p>Installation (Coming Soon)</p>
+<p>The NuGet package is not</p><p>available at this time.</p>
+
+~~~html
+<h2>Installation (Coming Soon)</h2>
+<p>The NuGet package is not available at this time.</p>
+~~~
+'@
+$htmlInstall = $final.Replace('## Install', '<h2><em>Install</em></h2>')
+Test-ReadmePair "$htmlInstall`n`n$examples" "$final`n`n$examples"
