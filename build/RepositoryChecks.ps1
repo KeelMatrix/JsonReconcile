@@ -1,12 +1,23 @@
 # Functions used by both ordinary package validation and tag validation.
 function Assert-ReleaseReadme([string]$markdown, [string]$source, [switch]$RequireInstallHeading) {
-    $html = (ConvertFrom-Markdown -InputObject $markdown).Html -replace '\s+', ' '
-    if ($html -match '<img\b[^>]*(?:alt="Status: Unreleased"|img\.shields\.io/badge/Status-Unreleased-yellow)' -or
-        $html -match 'The NuGet package is not available at this time\.' -or
-        $html -match '<h[1-6]\b[^>]*>Installation \(Coming Soon\)</h[1-6]>') {
+    $document = ConvertFrom-Markdown -InputObject $markdown
+    if ($document.Html -match '<img\b[^>]*(?:alt="Status: Unreleased"|img\.shields\.io/badge/Status-Unreleased-yellow)') {
         throw "Unreleased marker in $source."
     }
-    if ($RequireInstallHeading -and $html -notmatch '<h2\b[^>]*>Install</h2>') {
+
+    $foundInstall = $false
+    foreach ($block in [Markdig.Syntax.MarkdownObjectExtensions]::Descendants[Markdig.Syntax.LeafBlock]($document.Tokens)) {
+        if ($null -eq $block.Inline) { continue }
+        $text = ((Get-MarkdownInlineText $block.Inline) -replace '\s+', ' ').Trim()
+        if ($text.Contains('The NuGet package is not available at this time.', [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Unreleased marker in $source."
+        }
+        if ($block -is [Markdig.Syntax.HeadingBlock]) {
+            if ($text -eq 'Installation (Coming Soon)') { throw "Unreleased marker in $source." }
+            if ($block.Level -eq 2 -and $text -eq 'Install') { $foundInstall = $true }
+        }
+    }
+    if ($RequireInstallHeading -and !$foundInstall) {
         throw "Expected an Install heading in $source."
     }
 }
@@ -42,25 +53,29 @@ function Assert-Classification([string]$manifestJson, $projects) {
     }
 }
 
+function Get-MarkdownInlineText($inline) {
+    $writer = [IO.StringWriter]::new()
+    $renderer = [Markdig.Renderers.HtmlRenderer]::new($writer)
+    $renderer.EnableHtmlForInline = $false
+    $renderer.EnableHtmlEscape = $false
+    # A soft wrap continues the same text. Only a hard break starts a new visible line.
+    $breaks = $renderer.ObjectRenderers.FindExact[Markdig.Renderers.Html.Inlines.LineBreakInlineRenderer]()
+    $breaks.TryWriters.Add({
+        param($renderer, $lineBreak)
+        if ($lineBreak.IsHard) { return $false }
+        [void]$renderer.Write(' ')
+        return $true
+    })
+    [void]$renderer.Render($inline)
+    $writer.ToString()
+}
+
 # Read paragraphs, including those in list items, from the already-parsed entry.
 function Get-ChangelogParagraphs($block) {
     if ($block -is [Markdig.Syntax.ContainerBlock]) {
         foreach ($child in $block) { Get-ChangelogParagraphs $child }
     } elseif ($block -is [Markdig.Syntax.ParagraphBlock]) {
-        $writer = [IO.StringWriter]::new()
-        $renderer = [Markdig.Renderers.HtmlRenderer]::new($writer)
-        $renderer.EnableHtmlForInline = $false
-        $renderer.EnableHtmlEscape = $false
-        # A soft wrap continues the same text. Only a hard break starts a new visible line.
-        $breaks = $renderer.ObjectRenderers.FindExact[Markdig.Renderers.Html.Inlines.LineBreakInlineRenderer]()
-        $breaks.TryWriters.Add({
-            param($renderer, $lineBreak)
-            if ($lineBreak.IsHard) { return $false }
-            [void]$renderer.Write(' ')
-            return $true
-        })
-        [void]$renderer.Render($block.Inline)
-        $writer.ToString()
+        Get-MarkdownInlineText $block.Inline
     }
 }
 

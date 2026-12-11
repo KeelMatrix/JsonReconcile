@@ -18,7 +18,9 @@ $final = @'
 
 ## Install
 
-Use the package manager.
+```bash
+dotnet add package KeelMatrix.JsonReconcile --version 0.1.0
+```
 '@
 $notice = @'
 > [!IMPORTANT]
@@ -27,36 +29,53 @@ $notice = @'
 > Installation instructions are provided in anticipation of the first
 > public release.
 '@
-$markers = @(
-    '![Status: Unreleased](https://img.shields.io/badge/Status-Unreleased-yellow)'
-    $notice
-    '## Installation (Coming Soon)'
+$badge = '![Status: Unreleased](https://img.shields.io/badge/Status-Unreleased-yellow)'
+$stale = @(
+    "$badge`n`n$final"
+    foreach ($words in 'not available', '**not available**', '[not *available*](https://example.org)',
+        "not`n> available", "not  `n> available", "not\`n> available") {
+        $notice.Replace('not available', $words) + "`n`n$final"
+    }
+    foreach ($heading in '## Installation (Coming Soon)', '## Installation (**Coming Soon**)',
+        '## [Installation (Coming Soon)](https://example.org)') {
+        $final.Replace('## Install', $heading)
+        "$final`n`n$heading"
+        "$heading`n`n$final"
+    }
 )
 
-# Change only the README in an in-memory copy of the package produced by pack.
-$memory = [IO.MemoryStream]::new()
-try {
-    $file = [IO.File]::OpenRead($PackagePath)
-    try { $file.CopyTo($memory) } finally { $file.Dispose() }
-    $memory.Position = 0
-    $archive = [IO.Compression.ZipArchive]::new($memory, [IO.Compression.ZipArchiveMode]::Update)
+# Close the updated ZIP before reading its README the way the package inspector does.
+function Test-ReadmePair([string]$rootText, [string]$packedText, [string]$expectedError) {
+    $memory = [IO.MemoryStream]::new()
     try {
-        $entry = $archive.GetEntry('README.md')
-        foreach ($packedMarker in @('') + $markers) {
-            $stream = $entry.Open()
+        $file = [IO.File]::OpenRead($PackagePath)
+        try { $file.CopyTo($memory) } finally { $file.Dispose() }
+        $memory.Position = 0
+        $archive = [IO.Compression.ZipArchive]::new($memory, [IO.Compression.ZipArchiveMode]::Update, $true)
+        try {
+            $stream = $archive.GetEntry('README.md').Open()
             try {
                 $stream.SetLength(0)
-                $stream.Write([Text.Encoding]::UTF8.GetBytes("$final`n`n$packedMarker"))
+                $stream.Write([Text.Encoding]::UTF8.GetBytes($packedText))
             } finally { $stream.Dispose() }
-            if ($packedMarker) {
-                Expect-ReadmeFailure { Assert-ReleaseReadmes $final $entry } 'Unreleased marker in packed README.'
-                continue
+        } finally { $archive.Dispose() }
+        $memory.Position = 0
+        $archive = [IO.Compression.ZipArchive]::new($memory, [IO.Compression.ZipArchiveMode]::Read)
+        try {
+            $entry = $archive.GetEntry('README.md')
+            if ($expectedError) {
+                Expect-ReadmeFailure { Assert-ReleaseReadmes $rootText $entry } $expectedError
+            } else {
+                Assert-ReleaseReadmes $rootText $entry
             }
-            Assert-ReleaseReadmes $final $entry
-            foreach ($rootMarker in $markers) {
-                Expect-ReadmeFailure { Assert-ReleaseReadmes "$final`n`n$rootMarker" $entry } 'Unreleased marker in root README.'
-            }
-            Expect-ReadmeFailure { Assert-ReleaseReadmes ($final.Replace('## Install', '## Setup')) $entry } 'Expected an Install heading in root README.'
-        }
-    } finally { $archive.Dispose() }
-} finally { $memory.Dispose() }
+        } finally { $archive.Dispose() }
+    } finally { $memory.Dispose() }
+}
+
+Test-ReadmePair $final $final
+foreach ($text in $stale) {
+    Test-ReadmePair $text $final 'Unreleased marker in root README.'
+    Test-ReadmePair $final $text 'Unreleased marker in packed README.'
+}
+Test-ReadmePair ($final.Replace('## Install', '## Setup')) $final 'Expected an Install heading in root README.'
+Test-ReadmePair ($final.Replace('## Install', '## [**Install**](https://example.org)')) $final
