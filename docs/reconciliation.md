@@ -50,7 +50,7 @@ Pass `new JsonReconcileOptions(maxInputBytes: 262_144, maxConflicts: 128)` to lo
 
 After option construction, check all input lengths, scan strict encoding/tokens/depth/numbers, parse the documents, then inspect values and decoded duplicates. Each phase processes Base, Ours, Theirs in order. Every input validates before any equality shortcut. The first encountered violation in a phase ends the job. At each prospective conflict check count before bytes. Whole-result failures have null input and discard partial results.
 
-Byte accounting uses compact System.Text.Json with its default encoder. A merged envelope includes the status and value. A conflict envelope includes the status, list, escaped pointer, kind and every presence marker and present snapshot. All punctuation counts. The result is accounted before taking owned snapshots. Exact byte limits near a boundary depend on the runtime, dependency version and default encoder. Your serialization can have a different byte length. The baseline uses System.Text.Json 10.0.15. Requalify numeric and encoder fixtures after updates.
+Byte accounting uses compact System.Text.Json with its default encoder. A merged envelope includes the status and value. A conflict envelope includes the status, list, escaped pointer, kind and every presence marker and present snapshot. All punctuation counts. The result is accounted before taking owned snapshots. Exact byte limits near a boundary depend on the runtime, dependency version and default encoder. Your serialization can have a different byte length. The baseline uses System.Text.Json 10.0.16. Requalify numeric and encoder fixtures after updates.
 
 ## Saving
 

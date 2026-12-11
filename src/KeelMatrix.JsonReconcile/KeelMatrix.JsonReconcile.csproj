@@ -24,7 +24,7 @@
     <None Include="README.md" Pack="true" PackagePath="/" />
     <None Include="../../LICENSE" Pack="true" PackagePath="/" />
     <PackageReference Include="KeelMatrix.Telemetry" Version="0.1.1" />
-    <PackageReference Include="System.Text.Json" Version="10.0.15" Condition="'$(TargetFramework)' == 'netstandard2.0'" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" Condition="'$(TargetFramework)' == 'netstandard2.0'" />
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4" PrivateAssets="all" />
     <InternalsVisibleTo Include="KeelMatrix.JsonReconcile.Tests" />
   </ItemGroup>

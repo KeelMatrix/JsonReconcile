@@ -1,4 +1,22 @@
 # Functions used by both ordinary package validation and tag validation.
+function Assert-ReleaseReadme([string]$markdown, [string]$source, [switch]$RequireInstallHeading) {
+    $html = (ConvertFrom-Markdown -InputObject $markdown).Html -replace '\s+', ' '
+    if ($html -match '<img\b[^>]*(?:alt="Status: Unreleased"|img\.shields\.io/badge/Status-Unreleased-yellow)' -or
+        $html -match 'The NuGet package is not available at this time\.' -or
+        $html -match '<h[1-6]\b[^>]*>Installation \(Coming Soon\)</h[1-6]>') {
+        throw "Unreleased marker in $source."
+    }
+    if ($RequireInstallHeading -and $html -notmatch '<h2\b[^>]*>Install</h2>') {
+        throw "Expected an Install heading in $source."
+    }
+}
+
+function Assert-ReleaseReadmes([string]$rootMarkdown, [IO.Compression.ZipArchiveEntry]$packedReadme) {
+    Assert-ReleaseReadme $rootMarkdown 'root README' -RequireInstallHeading
+    $reader = [IO.StreamReader]::new($packedReadme.Open())
+    try { Assert-ReleaseReadme $reader.ReadToEnd() 'packed README' } finally { $reader.Dispose() }
+}
+
 function Assert-Classification([string]$manifestJson, $projects) {
     $id = 'KeelMatrix.JsonReconcile'
     $url = 'https://github.com/KeelMatrix/JsonReconcile'

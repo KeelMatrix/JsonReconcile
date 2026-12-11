@@ -1,5 +1,6 @@
-param([Parameter(Mandatory)][string]$Feed, [Parameter(Mandatory)][string]$Version, [switch]$DevelopmentPackage)
+param([Parameter(Mandatory)][string]$Feed, [Parameter(Mandatory)][string]$Version, [switch]$DevelopmentPackage, [switch]$Release)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/RepositoryChecks.ps1"
 $id = 'KeelMatrix.JsonReconcile'
 $root = (Resolve-Path "$PSScriptRoot/..").Path
 $sha = git -C $root rev-parse HEAD
@@ -62,6 +63,9 @@ foreach ($ext in @('nupkg','snupkg')) {
         }
         if ($meta.readme -cne 'README.md' -or $meta.authors -cne 'KeelMatrix' -or
             $meta.license.InnerText -cne 'MIT' -or $meta.license.type -cne 'expression') { throw 'Invalid package README, authors or license.' }
+        if ($Release) {
+            Assert-ReleaseReadmes (Get-Content -Raw -LiteralPath "$root/README.md") $archive.GetEntry($meta.readme)
+        }
         $projectFile = "$root/src/$id/$id.csproj"
         $props = ([xml](Get-Content -Raw $projectFile)).Project.PropertyGroup
         if ($meta.description -cne $props.Description -or $meta.tags -cne $props.PackageTags.Replace(';',' ')) { throw 'Packed discovery metadata differs.' }
@@ -69,7 +73,7 @@ foreach ($ext in @('nupkg','snupkg')) {
             foreach ($dep in $group.dependency) { "$($group.targetFramework) $($dep.id) $($dep.version)" }
         })
         if (Compare-Object @('net10.0 KeelMatrix.Telemetry 0.1.1','.NETStandard2.0 KeelMatrix.Telemetry 0.1.1',
-                '.NETStandard2.0 System.Text.Json 10.0.15') $dependencies -CaseSensitive) { throw 'Unexpected dependency groups.' }
+                '.NETStandard2.0 System.Text.Json 10.0.16') $dependencies -CaseSensitive) { throw 'Unexpected dependency groups.' }
         foreach ($pair in @(@('README.md',"src/$id/README.md"),@('LICENSE','LICENSE'))) {
             if ((Get-Hash $archive.GetEntry($pair[0]).Open()) -ne (Get-FileHash "$root/$($pair[1])").Hash) { throw "Packed $($pair[0]) differs." }
         }

@@ -1,8 +1,16 @@
 # KeelMatrix.JsonReconcile
 
+![Status: Unreleased](https://img.shields.io/badge/Status-Unreleased-yellow)
+
 Keep independent JSON edits and surface genuine conflicts before saving. KeelMatrix.JsonReconcile compares an editing base, a proposed document, and the current document using bounded System.Text.Json semantics. Arrays are atomic; your application keeps authorization, validation, and conditional-write control.
 
-## Install
+> [!IMPORTANT]
+> This project is currently under active development and has not yet
+> been released. The NuGet package is not available at this time.
+> Installation instructions are provided in anticipation of the first
+> public release.
+
+## Installation (Coming Soon)
 
 ```bash
 dotnet add package KeelMatrix.JsonReconcile --version 0.1.0

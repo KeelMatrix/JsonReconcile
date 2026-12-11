@@ -47,6 +47,7 @@ try {
     $packArgs = @()
     if ($DevelopmentPackage -and !(Test-Path -LiteralPath "$root/icon.png")) { $packArgs += '-p:PackageIcon=' }
     dotnet pack $project -c Release --no-build --no-restore -p:ContinuousIntegrationBuild=true -o $feed @packArgs
-    & "$PSScriptRoot/InspectPackage.ps1" -Feed $feed -Version $version -DevelopmentPackage:($packArgs.Count -gt 0)
+    & "$PSScriptRoot/InspectPackage.ps1" -Feed $feed -Version $version -DevelopmentPackage:($packArgs.Count -gt 0) -Release:([bool]$ReleaseTag)
+    & "$PSScriptRoot/Test-ReleaseReadmes.ps1" -PackagePath "$feed/$id.$version.nupkg"
     & "$PSScriptRoot/Test-Consumers.ps1" -Feed $feed -ScratchRoot $ScratchRoot -MeasureResources:$MeasureResources
 } finally { Pop-Location }
