@@ -15,7 +15,7 @@ try {
     $config.Save("$work/NuGet.config")
     Copy-Item "$root/global.json" $work
     Copy-Item "$root/Directory.Build.props" $work
-    $projects = @('samples/QuickStart','samples/ConditionalSave',"tests/$id.Tests")
+    $projects = @('tests/TelemetryDelivery','samples/QuickStart','samples/ConditionalSave',"tests/$id.Tests")
     if ($MeasureResources) { $projects += 'tests/Resources' }
     foreach ($source in $projects) {
         $name = Split-Path -Leaf $source
@@ -30,6 +30,21 @@ try {
         dotnet restore $project --configfile "$work/NuGet.config" --packages $cache @restoreArgs
         if ($name -eq "$id.Tests") {
             dotnet test $project -c Release --no-restore @restoreArgs
+        } elseif ($name -eq 'TelemetryDelivery') {
+            dotnet build $project -c Release --no-restore
+            $probe = "$dir/bin/Release/net10.0/TelemetryDelivery.dll"
+            foreach ($case in 'Merged','Conflict','Controls') {
+                $off = dotnet $probe opt-out $case | ConvertFrom-Json
+                $blocked = dotnet $probe blocked $case | ConvertFrom-Json
+                if ($off.Attempts -ne 0 -or $off.Digest -cnotmatch '^[0-9A-F]{64}$' -or $blocked.Digest -cne $off.Digest) {
+                    throw "$case failed opt-out or returned different results when delivery failed."
+                }
+                if (($case -eq 'Controls' -and $blocked.Attempts -ne 0) -or
+                    ($case -ne 'Controls' -and $blocked.Attempts -lt 2)) {
+                    throw "Unexpected delivery count for $case."
+                }
+                Write-Host "$case matched on first and repeated calls. Loopback HTTP 503 responses: $($blocked.Attempts)."
+            }
         } else {
             dotnet run --project $project -c Release -f net10.0 --no-restore
             if ($IsWindows -and $name -eq 'QuickStart') {

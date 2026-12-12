@@ -12,6 +12,8 @@ dotnet test -c Release
 
 The validation script restores locked library and test dependencies, checks formatting, builds, tests, packs, inspects archives and runs isolated package consumers. On Windows it also tests the .NET Standard 2.0 asset on .NET Framework 4.8.1. Install the Framework 4.8.1 runtime on Windows.
 
+The telemetry test runs the installed package in separate processes. It compares results with telemetry disabled and with a loopback server returning HTTP 503. A failed activation and retry must reach the server before the repeated merge or conflict. Rejected inputs and semantic no-ops must produce no requests. The test uses temporary state and checks requests and stored data for synthetic document content.
+
 Pull requests targeting `main` and pushes to `main` run this validation on Windows, Ubuntu and macOS. Each job checks the complete package, including its embedded icon. Ubuntu also runs the resource fixtures. You can start the same matrix manually in GitHub Actions.
 
 The reference resource fixtures use two warm-ups and seven measured calls per workload. Run them with `./build/Validate.ps1 -MeasureResources` on a reference runner. Outputs are under the ignored `artifacts/` directory.
